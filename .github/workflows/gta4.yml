@@ -1,0 +1,79 @@
+name: GTA 4
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_tag:
+        description: "Release de XHYN-PH/XHYN-IV-recomp del que se sacan las .so"
+        default: "0.5.9.3-xhyn-r2-test12"
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BASE_REPO: XHYN-PH/XHYN-IV-recomp
+      BASE_TAG: ${{ inputs.base_tag || '0.5.9.3-xhyn-r2-test12' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: SDL3 (clases Java del submódulo)
+        run: |
+          DIR=glue/rexglue-sdk-main/thirdparty/sdl3/android-project/app/src/main/java
+          P=$(git config -f .gitmodules --get-regexp 'submodule\..*\.path' 2>/dev/null | awk '{print $2}' | grep -i 'sdl3' | head -1 || true)
+          if [ -n "$P" ]; then echo "Submódulo: $P"; git submodule update --init --depth 1 "$P"; fi
+          if [ ! -d "$DIR" ]; then
+            echo "Probando con todos los submódulos..."
+            git submodule update --init --recursive --depth 1 --jobs 8
+          fi
+          test -d "$DIR" || { echo "No encuentro $DIR"; cat .gitmodules; exit 1; }
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Sacar .so y assets del APK publicado
+        run: |
+          mkdir -p base
+          gh release download "$BASE_TAG" --repo "$BASE_REPO" --pattern '*.apk' --dir base \
+            || gh release download --repo "$BASE_REPO" --pattern '*.apk' --dir base
+          APK=$(ls base/*.apk | head -1); echo "APK base: $APK"
+          APP=os/android/app/src/main
+          mkdir -p "$APP/jniLibs/arm64-v8a" "$APP/assets"
+          unzip -o -q "$APK" 'lib/arm64-v8a/*' -d base/x
+          cp base/x/lib/arm64-v8a/*.so "$APP/jniLibs/arm64-v8a/"
+          unzip -o -q "$APK" 'assets/*' -d base/x || true
+          if [ -d base/x/assets ]; then cp -rn base/x/assets/. "$APP/assets/"; fi
+
+      - name: Paquetes del SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.14206865" >/dev/null || true
+
+      - name: Firma estable (misma clave en cada build)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: gta4-debug-keystore-v1
+
+      - name: Compilar (Gradle oficial, sin el wrapper .jar del repo)
+        run: |
+          ROOT=$(dirname "$(find os/android -maxdepth 2 -name 'settings.gradle*' | head -1)")
+          PROPS="$ROOT/gradle/wrapper/gradle-wrapper.properties"
+          V=$(grep -s distributionUrl "$PROPS" | sed -E 's/.*gradle-([0-9.]+)-(bin|all)\.zip.*/\1/')
+          [ -n "$V" ] || V=8.14.3
+          echo "Gradle $V"
+          curl -fsSL -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-$V-bin.zip"
+          unzip -q /tmp/gradle.zip -d /tmp
+          cd "$ROOT"
+          "/tmp/gradle-$V/bin/gradle" --no-daemon :app:assembleDebug
+          cp app/build/outputs/apk/debug/*.apk "$GITHUB_WORKSPACE/GTA 4.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GTA 4
+          path: GTA 4.apk
