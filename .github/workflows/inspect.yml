@@ -1,0 +1,30 @@
+name: Inspect APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/inspect.yml"]
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Listar el APK oficial
+        run: |
+          mkdir base
+          gh release download 0.9.24-xhyn-base-english-test2 --repo XHYN-PH/XHYN-IV-recomp --pattern '*.apk' --dir base
+          APK=$(ls base/*.apk | head -1)
+          {
+            echo "== archivos (sin libs)"; unzip -l "$APK" | grep -v "lib/arm64" | awk '{print $1, $4}' | sort -k2 | head -400
+            echo; echo "== firma"; unzip -l "$APK" | grep -E "META-INF" 
+            echo; echo "== build-tools"; ls "$ANDROID_HOME/build-tools" | tail -3
+          } > inspect.txt 2>&1 || true
+          wc -l inspect.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inspect
+          path: inspect.txt
