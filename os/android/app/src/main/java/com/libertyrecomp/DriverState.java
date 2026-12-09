@@ -94,7 +94,7 @@ final class DriverState {
         return result;
     }
     private static void save(File target,Properties values)throws IOException{
-        ByteArrayOutputStream bytes=new ByteArrayOutputStream();values.store(bytes,"XHYN IV observed driver state");write(target,bytes.toByteArray());
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();values.store(bytes,"Grand Theft Auto IV observed driver state");write(target,bytes.toByteArray());
     }
     private static void write(File target,byte[] bytes)throws IOException{
         if(bytes.length>65536)throw new IOException("Driver record is too large.");

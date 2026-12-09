@@ -234,151 +234,72 @@ public class LauncherActivity extends Activity {
     }
     // ------------------------------------------------ Menú estilo GTA IV
     private static final int GTA_ORANGE = 0xfff0a81c;
-
-    /** Carga Android/data/com.libertyrecomp/files/launcher_bg.jpg, reducida al tamaño de pantalla. */
-    private android.graphics.Bitmap loadCustomBackground() {
-        File file = new File(mDataRoot, "launcher_bg.jpg");
-        if (!file.isFile()) file = new File(mDataRoot, "launcher_bg.png");
-        if (!file.isFile()) return null;
-        try {
-            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
-            o.inJustDecodeBounds = true;
-            android.graphics.BitmapFactory.decodeFile(file.getPath(), o);
-            int screen = Math.max(getResources().getDisplayMetrics().widthPixels,
-                    getResources().getDisplayMetrics().heightPixels);
-            int sample = 1;
-            while (Math.max(o.outWidth, o.outHeight) / (sample * 2) >= screen) sample *= 2;
-            o = new android.graphics.BitmapFactory.Options();
-            o.inSampleSize = sample;
-            return android.graphics.BitmapFactory.decodeFile(file.getPath(), o);
-        } catch (Throwable t) {
-            Log.w(TAG, "Custom background not loaded", t);
-            return null;
-        }
-    }
+    private LinearLayout mMenuItems;
 
     private View buildLayout() {
-        android.widget.FrameLayout canvas = new android.widget.FrameLayout(this);
-        canvas.setBackgroundColor(Color.BLACK);
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        root.addView(content, new android.widget.FrameLayout.LayoutParams(-1, -1));
 
-        // Fondo propio si existe; si no, el arte original.
-        android.graphics.Bitmap custom = loadCustomBackground();
-        LauncherArtView artwork = null;
-        if (custom != null) {
-            ImageView image = new ImageView(this);
-            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            image.setImageBitmap(custom);
-            canvas.addView(image, new android.widget.FrameLayout.LayoutParams(-1, -1));
-        } else {
-            artwork = new LauncherArtView(this);
-            canvas.addView(artwork, new android.widget.FrameLayout.LayoutParams(-1, -1));
-        }
+        // Imagen arriba, entera (sin recortes), pegada a la derecha sobre fondo blanco.
+        android.widget.FrameLayout art = new android.widget.FrameLayout(this);
+        art.setBackgroundColor(Color.WHITE);
+        ImageView image = new ImageView(this);
+        image.setScaleType(ImageView.ScaleType.FIT_END);
+        image.setImageResource(R.drawable.launcher_bg);
+        art.addView(image, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        content.addView(art, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        View shade = new View(this);
-        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
-                new int[]{0xf5000000, 0xb3000000, 0x00000000}));
-        canvas.addView(shade, new android.widget.FrameLayout.LayoutParams(-1,
-                (int) (getResources().getDisplayMetrics().heightPixels * 0.45f), Gravity.BOTTOM));
-
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        ModernUi.safeInsets(this, root, 26, 8, 0);
-        canvas.addView(root, new android.widget.FrameLayout.LayoutParams(-1, -1));
-        root.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1));
-
-        LinearLayout info = new LinearLayout(this);
-        info.setOrientation(LinearLayout.VERTICAL);
-        info.addView(buildCrashCard(), matchWrap(dp(3)));
+        // Franja negra de abajo, como el título de GTA IV en PC.
+        LinearLayout strip = new LinearLayout(this);
+        strip.setOrientation(LinearLayout.VERTICAL);
+        strip.setBackgroundColor(Color.BLACK);
+        strip.setPadding(dp(26), dp(6), dp(26), dp(6));
+        strip.addView(buildCrashCard(), matchWrap(dp(2)));
         mLastLaunch = ModernUi.text(this, "", 12, 0xffffb7a3);
-        info.addView(mLastLaunch, matchWrap(dp(2)));
-        mStatus = ModernUi.text(this, "Checking game files…", 13, Color.WHITE);
-        info.addView(mStatus, matchWrap(dp(4)));
-        mLaunchSummary = ModernUi.text(this, launchSummary(), 11, ModernUi.MUTED);
-        info.addView(mLaunchSummary, matchWrap(dp(3)));
-        mAchievementSummary = ModernUi.text(this, "", 11, ModernUi.MUTED);
-        info.addView(mAchievementSummary, matchWrap(dp(2)));
-        int infoWidth = Math.min(dp(520), (int) (getResources().getDisplayMetrics().widthPixels * .6f));
-        root.addView(info, new LinearLayout.LayoutParams(infoWidth, -2));
+        strip.addView(mLastLaunch, matchWrap(0));
+        mStatus = ModernUi.text(this, "Checking game files…", 12, ModernUi.MUTED);
+        strip.addView(mStatus, matchWrap(dp(2)));
+        mLaunchSummary = ModernUi.text(this, launchSummary(), 12, Color.WHITE);   // se muestra en Settings
+        mAchievementSummary = ModernUi.text(this, "", 12, Color.WHITE);
 
-        LinearLayout items = new LinearLayout(this);
-        items.setGravity(Gravity.CENTER_VERTICAL);
+        mMenuItems = new LinearLayout(this);
+        mMenuItems.setGravity(Gravity.CENTER_VERTICAL);
         mPlay = menuItem("Play", () -> play(false));
-        items.addView(mPlay);
-        items.addView(menuItem("Settings", this::showSettings));
-        items.addView(menuItem("Game files", this::showFilesPanel));
-        items.addView(menuItem("Touch", this::showTouchSettings));
-        items.addView(menuItem("Drivers", this::showDriverPanel));
-        items.addView(menuItem("Achievements", this::showAchievements));
-        items.addView(menuItem("Logs", this::showLogs));
-        items.addView(menuItem("Background", this::pickBackground));
-        items.addView(menuItem("Exit", this::finishAndRemoveTask));
-        HorizontalScrollView strip = new HorizontalScrollView(this);
-        strip.setHorizontalScrollBarEnabled(false);
-        strip.addView(items);
-        LinearLayout bar = new LinearLayout(this);
-        bar.setBackgroundColor(0xd9000000);
-        bar.addView(strip, new LinearLayout.LayoutParams(-1, -2));
-        root.addView(bar, matchWrap(dp(10)));
+        mMenuItems.addView(mPlay);
+        mMenuItems.addView(menuItem("Settings", this::showGtaSettings));
+        mMenuItems.addView(menuItem("Game files", this::showFilesPanel));
+        mMenuItems.addView(menuItem("Touch", this::showTouchSettings));
+        mMenuItems.addView(menuItem("Drivers", this::showDriverPanel));
+        mMenuItems.addView(menuItem("Achievements", this::showAchievements));
+        mMenuItems.addView(menuItem("Logs", this::showLogs));
+        mMenuItems.addView(menuItem("Exit", this::finishAndRemoveTask));
+        HorizontalScrollView menu = new HorizontalScrollView(this);
+        menu.setHorizontalScrollBarEnabled(false);
+        menu.addView(mMenuItems);
+        strip.addView(menu, matchWrap(dp(2)));
+
+        View line = new View(this);
+        line.setBackgroundColor(0xff3a3a3a);
+        strip.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
 
         LinearLayout footer = new LinearLayout(this);
         footer.setGravity(Gravity.CENTER_VERTICAL);
-        footer.addView(ModernUi.text(this, versionLine(), 11, ModernUi.MUTED),
+        footer.setPadding(0, dp(4), 0, 0);
+        TextView version = ModernUi.text(this, versionLine(), 11, ModernUi.MUTED);
+        footer.addView(version, new LinearLayout.LayoutParams(0, -2, 1));
+        footer.addView(ModernUi.text(this, "Ⓐ Select    Ⓑ Back", 11, Color.WHITE),
                 new LinearLayout.LayoutParams(-2, -2));
-        LinearLayout links = new LinearLayout(this);
-        links.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        TextView hints = ModernUi.text(this, "Ⓐ Select    Ⓑ Back", 11, Color.WHITE);
-        hints.setPadding(dp(10), 0, dp(6), 0);
-        links.addView(hints);
-        addFooterLink(links, "YouTube ↗", "https://youtube.com/@xhyn_ph");
-        addFooterLink(links, "Telegram ↗", "https://t.me/xhynports");
-        addFooterLink(links, "GitHub ↗", "https://github.com/XHYN-PH/XHYN-IV-recomp");
-        HorizontalScrollView linkStrip = new HorizontalScrollView(this);
-        linkStrip.setHorizontalScrollBarEnabled(false);
-        linkStrip.setFillViewport(true);
-        linkStrip.addView(links);
-        footer.addView(linkStrip, new LinearLayout.LayoutParams(0, -2, 1));
-        root.addView(footer, matchWrap(dp(3)));
+        strip.addView(footer, matchWrap(0));
+        content.addView(strip, new LinearLayout.LayoutParams(-1, -2));
 
-        if (artwork != null) {
-            final LauncherArtView art = artwork;
-            footer.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) ->
-                    art.setNavigationTop(root.getTop() + footer.getTop()));
-        }
-        ModernUi.enter(this, info, 0);
         buildSecondaryPanels();
-        return canvas;
+        return root;
     }
 
-    private static final int REQUEST_BG_IMAGE = 4711;
-
-    /** Elegir una imagen de la galería como fondo del launcher. */
-    private void pickBackground() {
-        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType("image/*");
-        try { startActivityForResult(i, REQUEST_BG_IMAGE); }
-        catch (Exception e) { toast("No file picker available."); }
-    }
-
-    private void saveBackground(Uri uri) {
-        new Thread(() -> {
-            boolean ok = false;
-            File target = new File(mDataRoot, "launcher_bg.jpg");
-            try (InputStream in = getContentResolver().openInputStream(uri);
-                 OutputStream out = new FileOutputStream(target)) {
-                byte[] b = new byte[65536];
-                int n;
-                while ((n = in.read(b)) > 0) out.write(b, 0, n);
-                ok = true;
-            } catch (Exception e) {
-                Log.w(TAG, "Background copy failed", e);
-            }
-            new File(mDataRoot, "launcher_bg.png").delete();
-            final boolean done = ok;
-            mMain.post(() -> { if (done) recreate(); else toast("Could not load that image."); });
-        }, "BackgroundCopy").start();
-    }
-
+    /** Ítem de la barra: blanco; naranja al tocarlo, al tenerlo seleccionado o con el foco del mando. */
     private Button menuItem(String label, Runnable action) {
         Button b = new Button(this);
         b.setText(label);
@@ -386,19 +307,62 @@ public class LauncherActivity extends Activity {
         b.setTextSize(18);
         b.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
         b.setTextColor(new android.content.res.ColorStateList(
-                new int[][]{{android.R.attr.state_focused}, {android.R.attr.state_pressed},
-                        {-android.R.attr.state_enabled}, {}},
-                new int[]{GTA_ORANGE, GTA_ORANGE, 0xff6b6b6b, Color.WHITE}));
+                new int[][]{{-android.R.attr.state_enabled}, {android.R.attr.state_pressed},
+                        {android.R.attr.state_selected}, {android.R.attr.state_focused}, {}},
+                new int[]{0xff6b6b6b, GTA_ORANGE, GTA_ORANGE, GTA_ORANGE, Color.WHITE}));
         b.setBackgroundColor(Color.TRANSPARENT);
         b.setStateListAnimator(null);
         b.setMinWidth(0);
         b.setMinimumWidth(0);
         b.setMinHeight(0);
         b.setMinimumHeight(0);
-        b.setPadding(dp(12), dp(10), dp(12), dp(10));
+        b.setPadding(dp(12), dp(8), dp(12), dp(8));
         b.setFocusable(true);
-        b.setOnClickListener(v -> action.run());
+        b.setOnClickListener(v -> {
+            if (mMenuItems != null)
+                for (int i = 0; i < mMenuItems.getChildCount(); i++) mMenuItems.getChildAt(i).setSelected(false);
+            v.setSelected(true);
+            action.run();
+        });
         return b;
+    }
+
+    private TextView settingsHeader(String title) {
+        TextView t = ModernUi.text(this, title, 12, GTA_ORANGE);
+        t.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        t.setPadding(0, dp(12), 0, dp(4));
+        return t;
+    }
+
+    /** Settings: especificaciones del teléfono y configuración actual. */
+    private void showGtaSettings() {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(22), dp(4), dp(22), dp(8));
+
+        ActivityManager.MemoryInfo mem = new ActivityManager.MemoryInfo();
+        ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+        if (am != null) am.getMemoryInfo(mem);
+        String soc = Build.VERSION.SDK_INT >= 31 ? (Build.SOC_MANUFACTURER + " " + Build.SOC_MODEL) : Build.HARDWARE;
+        String specs = Build.MANUFACTURER + " " + Build.MODEL
+                + "\nAndroid " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")"
+                + "\nSoC: " + soc
+                + "\nGPU: " + GpuInfo.renderer()
+                + "\nCPU: " + Runtime.getRuntime().availableProcessors() + " cores"
+                + String.format(Locale.ROOT, "\nRAM: %.1f GB", mem.totalMem / 1073741824.0);
+        body.addView(settingsHeader("YOUR PHONE"));
+        body.addView(ModernUi.text(this, specs, 13, Color.WHITE));
+        body.addView(settingsHeader("CURRENT CONFIGURATION"));
+        body.addView(ModernUi.text(this, launchSummary(), 13, Color.WHITE));
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(body);
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Settings")
+                .setView(scroll)
+                .setPositiveButton("Graphics & more", (d, w) -> showSettings())
+                .setNegativeButton("Close", null)
+                .show();
     }
 
     private void addFooterLink(LinearLayout links,String label,String url){
@@ -458,7 +422,7 @@ public class LauncherActivity extends Activity {
         TextView latest=ModernUi.text(this,"",12,ModernUi.MUTED);latest.setPadding(0,dp(12),0,dp(4));panel.addView(latest);
         LinearLayout actions=new LinearLayout(this);actions.setOrientation(LinearLayout.VERTICAL);panel.addView(actions);
         Button share=ModernUi.gridAction(this,actions,"Share report",this::exportLatestLog);
-        ModernUi.gridAction(this,actions,"Copy details",()->{android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(clipboard!=null)clipboard.setPrimaryClip(android.content.ClipData.newPlainText("XHYN IV",versionLine()+"\n"+Build.MODEL+" · Android "+Build.VERSION.RELEASE+"\n"+launchSummary()+"\n"+latest.getText()));toast("Details copied.");});
+        ModernUi.gridAction(this,actions,"Copy details",()->{android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(clipboard!=null)clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Grand Theft Auto IV",versionLine()+"\n"+Build.MODEL+" · Android "+Build.VERSION.RELEASE+"\n"+launchSummary()+"\n"+latest.getText()));toast("Details copied.");});
         Runnable refresh=()->{String[] reports=DebugLogArchive.sessions(mDataRoot,getFilesDir());boolean crash=LauncherCrashReport.available(mDataRoot);latest.setText(reports.length==0?(crash?"A launcher crash report is available.":"No saved report yet."):"Latest report: "+reports[0]+(gameRunning()?" · recording":""));share.setEnabled(reports.length>0||crash);};
         ModernUi.gridAction(this,actions,"Delete report",()->{
             if(gameRunning()){toast("Quit the game before deleting its report.");return;}
@@ -469,7 +433,7 @@ public class LauncherActivity extends Activity {
         String[] sessions=DebugLogArchive.sessions(mDataRoot,getFilesDir());
         if(sessions.length==0&&!LauncherCrashReport.available(mDataRoot)){toast("Use Play with logs first.");return;}
         mLogSession=sessions.length==0?"launcher":sessions[0];Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT);save.addCategory(Intent.CATEGORY_OPENABLE);
-        save.setType("application/zip");save.putExtra(Intent.EXTRA_TITLE,"XHYN-IV-"+mLogSession+".zip");
+        save.setType("application/zip");save.putExtra(Intent.EXTRA_TITLE,"Grand Theft Auto IV-"+mLogSession+".zip");
         try{startActivityForResult(save,REQUEST_DEBUG_EXPORT);}catch(Exception e){toast("No file picker is available.");}
     }
 
@@ -524,11 +488,11 @@ public class LauncherActivity extends Activity {
     }
     private interface SlotTask{void run()throws IOException;}
     private void slotOperation(SlotTask work,String message){if(mBusy||gameRunning()){toast("Quit the game and finish the current task first.");return;}setBusy(true,"Updating selected slot…");new Thread(()->{String result;try{work.run();result=message;}catch(IOException e){result="Save operation failed: "+e.getMessage();}String value=result;mMain.post(()->{setBusy(false,null);toast(value);refreshAchievementSummary();});},"ManageSaveSlot").start();}
-    private void pickSlotDocument(boolean export){Intent i=new Intent(export?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/zip");if(export)i.putExtra(Intent.EXTRA_TITLE,"XHYN-IV-slot-"+new File(mSelectedSlot).getName()+".zip");try{startActivityForResult(i,export?REQUEST_SLOT_EXPORT:REQUEST_SLOT_IMPORT);}catch(Exception e){toast("No file picker available.");}}
+    private void pickSlotDocument(boolean export){Intent i=new Intent(export?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/zip");if(export)i.putExtra(Intent.EXTRA_TITLE,"Grand Theft Auto IV-slot-"+new File(mSelectedSlot).getName()+".zip");try{startActivityForResult(i,export?REQUEST_SLOT_EXPORT:REQUEST_SLOT_IMPORT);}catch(Exception e){toast("No file picker available.");}}
     private void pickSaveDocument(boolean export) {
         Intent intent=new Intent(export?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/zip");
-        if(export)intent.putExtra(Intent.EXTRA_TITLE,"XHYN-IV-saves.zip");
+        if(export)intent.putExtra(Intent.EXTRA_TITLE,"Grand Theft Auto IV-saves.zip");
         try{startActivityForResult(intent,export?REQUEST_SAVE_EXPORT:REQUEST_SAVE_IMPORT);}
         catch(Exception error){toast("No file picker is available.");}
     }
@@ -1127,7 +1091,6 @@ public class LauncherActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if(requestCode==REQUEST_BG_IMAGE){if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null)saveBackground(data.getData());return;}
         super.onActivityResult(requestCode, resultCode, data);
         if(requestCode==REQUEST_GAME_TREE){if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null){final Uri uri=data.getData();storageOperation(()->GameStorage.importTree(this,mDataRoot,uri));}return;}
         if(requestCode==REQUEST_SLOT_EXPORT||requestCode==REQUEST_SLOT_IMPORT){if(resultCode!=RESULT_OK||data==null||data.getData()==null)return;if(mSelectedSlot==null){toast("Select the save slot again.");return;}final String selected=mSelectedSlot;final Uri uri=data.getData();slotOperation(()->{File root=SaveData.root(mDataRoot);if(requestCode==REQUEST_SLOT_EXPORT){try(OutputStream out=getContentResolver().openOutputStream(uri)){if(out==null)throw new IOException("Cannot open destination.");SaveData.exportSlot(root,selected,out);}}else{try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException("Cannot open backup.");SaveData.importSlot(root,selected,in);}}},requestCode==REQUEST_SLOT_EXPORT?"Selected slot backed up.":"Selected slot restored.");return;}

@@ -31,7 +31,7 @@ final class DebugLog {
         // The small OS exit/session summaries live separately and replace themselves.
         try{DebugLogArchive.clear(root,fallback);}catch(IOException error){Log.w(TAG,"Some old diagnostics could not be removed",error);}
         String stamp=new SimpleDateFormat("yyyyMMdd-HHmmss-SSS",Locale.ROOT).format(new Date());
-        String header="XHYN IV debug session "+stamp+"\npid="+android.os.Process.myPid()+"\n";
+        String header="Grand Theft Auto IV debug session "+stamp+"\npid="+android.os.Process.myPid()+"\n";
         for(File base:new File[]{root,fallback}) {
             try {
                 sink=new DebugLogSink(new File(directory(base),"debug-"+stamp+".log"),8*1024*1024,header);

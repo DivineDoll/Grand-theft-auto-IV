@@ -315,7 +315,7 @@ public class LibertyActivity extends SDLActivity {
     private void exportCurrentReport(){
         if(mDebugLogFile==null)return;
         recordRuntimeSettings("export-report");mKeepMenuPaused=true;mGameMenu.dismiss();
-        Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT);save.addCategory(Intent.CATEGORY_OPENABLE);save.setType("application/zip");save.putExtra(Intent.EXTRA_TITLE,"XHYN-IV-"+mDebugLogFile.getName()+".zip");
+        Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT);save.addCategory(Intent.CATEGORY_OPENABLE);save.setType("application/zip");save.putExtra(Intent.EXTRA_TITLE,"Grand Theft Auto IV-"+mDebugLogFile.getName()+".zip");
         try{startActivityForResult(save,REQUEST_REPORT_EXPORT);}catch(Exception error){android.widget.Toast.makeText(this,"No file picker is available.",android.widget.Toast.LENGTH_LONG).show();showGameMenu();}
     }
     private void chooseGraphicsCapture(){

@@ -20,7 +20,7 @@ final class GameStorage {
         return new File(data,"LibertyRecomp");
     }
     static File accessible(Activity a)throws IOException {
-        File[] media=a.getExternalMediaDirs();if(media!=null)for(File folder:media)if(folder!=null){File target=new File(folder,"XHYN-IV");Files.createDirectories(target.toPath());if(target.canRead()&&target.canWrite())return target.getCanonicalFile();}
+        File[] media=a.getExternalMediaDirs();if(media!=null)for(File folder:media)if(folder!=null){File target=new File(folder,"Grand Theft Auto IV");Files.createDirectories(target.toPath());if(target.canRead()&&target.canWrite())return target.getCanonicalFile();}
         throw new IOException("This device does not provide an accessible app media folder.");
     }
     private static void select(File data,File root)throws IOException {

@@ -21,7 +21,7 @@ final class SessionHistory {
         File target=new File(folder,id+".properties");if(Files.isSymbolicLink(target.toPath()))throw new IOException("Invalid diagnostic path.");
         Properties bounded=new Properties();if(values.size()>256)throw new IOException("Too many diagnostic fields.");
         for(String k:values.stringPropertyNames()){if(!k.matches("[a-zA-Z0-9_.-]{1,96}"))throw new IOException("Invalid diagnostic field.");String v=values.getProperty(k,"");bounded.setProperty(k,v.substring(0,Math.min(1024,v.length())));}
-        ByteArrayOutputStream bytes=new ByteArrayOutputStream();bounded.store(bytes,"XHYN IV local diagnostic record");if(bytes.size()>LIMIT)throw new IOException("Diagnostic record too large.");
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();bounded.store(bytes,"Grand Theft Auto IV local diagnostic record");if(bytes.size()>LIMIT)throw new IOException("Diagnostic record too large.");
         File temporary=File.createTempFile("record-",".tmp",folder);try{try(FileOutputStream out=new FileOutputStream(temporary)){out.write(bytes.toByteArray());out.getFD().sync();}Files.move(temporary.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}finally{temporary.delete();}
         File[] records=folder.listFiles((d,n)->n.matches("(?:session|benchmark)-[0-9-]+\\.properties"));if(records!=null&&records.length>KEEP){Arrays.sort(records,Comparator.comparingLong(File::lastModified).reversed());for(int i=KEEP;i<records.length;i++)Files.deleteIfExists(records[i].toPath());}
     }
@@ -57,7 +57,7 @@ final class SessionHistory {
         StringBuilder text=new StringBuilder();for(String key:keys)if(!Objects.equals(a.getProperty(key),b.getProperty(key)))text.append(key.replace("configured.","")).append(": ").append(a.getProperty(key,"unknown")).append(" → ").append(b.getProperty(key,"unknown")).append('\n');return text.toString();
     }
     static void writeSidecar(File file,Properties values)throws IOException{
-        ByteArrayOutputStream bytes=new ByteArrayOutputStream();values.store(bytes,"XHYN IV benchmark start");
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();values.store(bytes,"Grand Theft Auto IV benchmark start");
         if(bytes.size()>LIMIT)throw new IOException("Benchmark start record is too large.");
         if(Files.isSymbolicLink(file.toPath()))throw new IOException("Invalid benchmark sidecar.");
         File temporary=File.createTempFile(file.getName()+".tmp-",".tmp",file.getParentFile());

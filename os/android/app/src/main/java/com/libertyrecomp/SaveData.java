@@ -58,7 +58,7 @@ final class SaveData {
             try(ZipInputStream zip=new ZipInputStream(input)){ZipEntry e;while((e=zip.getNextEntry())!=null){String name=e.getName();
                 // Normalize old exports that included runtime achievements under saves/.
                 if(name.startsWith("saves/achievements/"))name=name.substring(6);
-                if(!name.startsWith("saves/")&&!name.startsWith("achievements/"))throw new IOException("Choose an XHYN IV save export ZIP.");
+                if(!name.startsWith("saves/")&&!name.startsWith("achievements/"))throw new IOException("Choose an Grand Theft Auto IV save export ZIP.");
                 if((name.equals("saves/")||name.equals("achievements/"))&&e.isDirectory())continue;
                 if(++count>MAX_FILES)throw new IOException("Too many archive entries.");total=extractEntry(zip,e,destination(stage.toPath(),name,seen),total);
             }}

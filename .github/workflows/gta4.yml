@@ -9,6 +9,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -54,11 +57,28 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.14206865" >/dev/null || true
 
-      - name: Firma estable (misma clave en cada build)
+      - name: Firma fija (keystore en el repo privado)
+        run: |
+          KS=os/android/keystore/debug.keystore
+          if [ ! -f "$KS" ]; then
+            mkdir -p "$(dirname "$KS")"
+            keytool -genkeypair -keystore "$KS" -storepass android -alias androiddebugkey \
+              -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git add -f "$KS" && git commit -m "Keystore fijo" && git push
+          fi
+          mkdir -p ~/.android && cp "$KS" ~/.android/debug.keystore
+
+      - name: Caché de Gradle (menos descargas)
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: gta4-debug-keystore-v1
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gta4-gradle-${{ hashFiles('os/android/**/*.gradle*') }}
+          restore-keys: gta4-gradle-
 
       - name: Compilar (Gradle oficial, sin el wrapper .jar del repo)
         run: |
@@ -70,7 +90,7 @@ jobs:
           curl -fsSL -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-$V-bin.zip"
           unzip -q /tmp/gradle.zip -d /tmp
           cd "$ROOT"
-          "/tmp/gradle-$V/bin/gradle" --no-daemon :app:assembleDebug
+          for i in 1 2 3; do "/tmp/gradle-$V/bin/gradle" --no-daemon :app:assembleDebug && break; [ "$i" = 3 ] && exit 1; echo "Reintento en 90s (Maven ocupado)"; sleep 90; done
           cp app/build/outputs/apk/debug/*.apk "$GITHUB_WORKSPACE/GTA 4.apk"
 
       - uses: actions/upload-artifact@v4
