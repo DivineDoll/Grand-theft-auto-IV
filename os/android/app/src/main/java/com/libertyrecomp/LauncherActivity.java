@@ -334,7 +334,54 @@ public class LauncherActivity extends Activity {
         return t;
     }
 
-    /** Settings: especificaciones del teléfono y configuración actual. */
+    /** Settings: especificaciones del teléfono, preset gráfico y configuración actual. */
+    private static final String[] PRESET_NAMES = {"Very Low", "Low", "Medium", "High", "Ultra"};
+    private static final String[] PRESET_KEYS = {"resolution", "gta4_native_upscaler", "gta4_native_anti_aliasing",
+            "gta4_native_smaa_quality", "gta4_frame_limit", "gta4_shadow_map_base_size", "gta4_reflection_resolution"};
+    private static final String[][] PRESET_VALUES = {
+            {"854x480", "native", "off",  "low",    "30", "256",  "quarter"},
+            {"540p",    "native", "off",  "low",    "30", "256",  "half"},
+            {"720p",    "native", "fxaa", "low",    "30", "512",  "half"},
+            {"900p",    "native", "smaa", "medium", "30", "768",  "original"},
+            {"1080p",   "native", "smaa", "high",   "60", "1024", "full"}};
+
+    private java.util.Map<String, String> currentGraphics() {
+        java.util.Map<String, String> c = new java.util.HashMap<>();
+        try { c.putAll(MobileConfig.read(MobileConfig.file(mDataRoot))); } catch (Exception ignored) {}
+        try { c.putAll(PendingSettings.read(mDataRoot)); } catch (Exception ignored) {}
+        return c;
+    }
+
+    /** El preset que coincide con la configuración actual, o "Custom" si se cambió algo a mano. */
+    private String currentPreset() {
+        java.util.Map<String, String> c = currentGraphics();
+        for (int p = 0; p < PRESET_NAMES.length; p++) {
+            boolean same = true;
+            for (int k = 0; k < PRESET_KEYS.length && same; k++) {
+                String key = PRESET_KEYS[k];
+                if (key.equals("gta4_native_smaa_quality") && !"smaa".equals(PRESET_VALUES[p][2])) continue;
+                String v = c.containsKey(key) ? c.get(key) : MobileConfig.DEFAULTS.get(key);
+                same = PRESET_VALUES[p][k].equals(v);
+            }
+            if (same) return PRESET_NAMES[p];
+        }
+        return "Custom";
+    }
+
+    private boolean applyPreset(int p) {
+        if (gameRunning()) { toast("Quit the game before changing the preset."); return false; }
+        java.util.Map<String, String> changes = new java.util.LinkedHashMap<>();
+        for (int k = 0; k < PRESET_KEYS.length; k++) changes.put(PRESET_KEYS[k], PRESET_VALUES[p][k]);
+        try {
+            MobileConfig.update(MobileConfig.file(mDataRoot), changes);
+            return true;
+        } catch (IOException e) {
+            Log.w(TAG, "Preset not saved", e);
+            toast("Could not save the preset.");
+            return false;
+        }
+    }
+
     private void showGtaSettings() {
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
@@ -352,8 +399,39 @@ public class LauncherActivity extends Activity {
                 + String.format(Locale.ROOT, "\nRAM: %.1f GB", mem.totalMem / 1073741824.0);
         body.addView(settingsHeader("YOUR PHONE"));
         body.addView(ModernUi.text(this, specs, 13, Color.WHITE));
+
+        body.addView(settingsHeader("GRAPHICS"));
+        TextView presetLabel = ModernUi.text(this, "", 13, Color.WHITE);
+        body.addView(presetLabel);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        HorizontalScrollView rowScroll = new HorizontalScrollView(this);
+        rowScroll.setHorizontalScrollBarEnabled(false);
+        rowScroll.addView(row);
+        body.addView(rowScroll);
+        body.addView(ModernUi.text(this,
+                "Changing any option in “Graphics & more” switches this to Custom.", 11, ModernUi.MUTED));
+
         body.addView(settingsHeader("CURRENT CONFIGURATION"));
-        body.addView(ModernUi.text(this, launchSummary(), 13, Color.WHITE));
+        TextView summary = ModernUi.text(this, "", 13, Color.WHITE);
+        body.addView(summary);
+
+        Runnable refresh = () -> {
+            String current = currentPreset();
+            presetLabel.setText("Preset: " + current);
+            for (int i = 0; i < row.getChildCount(); i++)
+                row.getChildAt(i).setSelected(current.equals(PRESET_NAMES[i]));
+            summary.setText(launchSummary());
+            if (mLaunchSummary != null) mLaunchSummary.setText(launchSummary());
+        };
+        for (int p = 0; p < PRESET_NAMES.length; p++) {
+            final int index = p;
+            Button b = menuItem(PRESET_NAMES[p], () -> {});
+            b.setTextSize(15);
+            b.setOnClickListener(v -> { if (applyPreset(index)) refresh.run(); });
+            row.addView(b);
+        }
+        refresh.run();
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(body);
