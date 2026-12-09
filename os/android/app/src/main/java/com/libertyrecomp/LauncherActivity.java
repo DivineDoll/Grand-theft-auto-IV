@@ -275,6 +275,7 @@ public class LauncherActivity extends Activity {
         mMenuItems.addView(menuItem("Drivers", this::showDriverPanel));
         mMenuItems.addView(menuItem("Achievements", this::showAchievements));
         mMenuItems.addView(menuItem("Logs", this::showLogs));
+        mMenuItems.addView(menuItem("Crash log", this::showCrashLog));
         mMenuItems.addView(menuItem("Exit", this::finishAndRemoveTask));
         HorizontalScrollView menu = new HorizontalScrollView(this);
         menu.setHorizontalScrollBarEnabled(false);
@@ -439,6 +440,124 @@ public class LauncherActivity extends Activity {
                 .setTitle("Settings")
                 .setView(scroll)
                 .setPositiveButton("Graphics & more", (d, w) -> showSettings())
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    // ------------------------------------------------ Crash log propio
+    private void showCrashLog() {
+        toast("Collecting crash log…");
+        new Thread(() -> {
+            String report = buildCrashReport();
+            File saved = new File(mDataRoot, "gta4_crash_log.txt");
+            try (OutputStream o = new FileOutputStream(saved)) {
+                o.write(report.getBytes(StandardCharsets.UTF_8));
+            } catch (Exception ignored) {}
+            mMain.post(() -> presentCrashLog(report, saved));
+        }, "CrashLog").start();
+    }
+
+    private String buildCrashReport() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("=== GTA IV crash log ===\n").append(new java.util.Date()).append('\n');
+        sb.append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append(" · Android ")
+                .append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
+        try { sb.append("GPU: ").append(GpuInfo.renderer()).append('\n'); } catch (Throwable ignored) {}
+        ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+        if (am != null) {
+            ActivityManager.MemoryInfo mem = new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(mem);
+            sb.append(String.format(Locale.ROOT, "RAM: %.1f GB total, %.1f GB free now, low=%b\n",
+                    mem.totalMem / 1073741824.0, mem.availMem / 1073741824.0, mem.lowMemory));
+        }
+        sb.append("Preset: ").append(currentPreset()).append('\n');
+        try { sb.append(launchSummary()).append("\n\n"); } catch (Throwable ignored) {}
+
+        sb.append("=== Last exits (Android) ===\n");
+        if (Build.VERSION.SDK_INT >= 30 && am != null) {
+            try {
+                for (android.app.ApplicationExitInfo e : am.getHistoricalProcessExitReasons(getPackageName(), 0, 8)) {
+                    sb.append(new java.util.Date(e.getTimestamp())).append(" · ").append(e.getProcessName())
+                            .append(" · ").append(exitReason(e.getReason()))
+                            .append(" · status ").append(e.getStatus())
+                            .append(String.format(Locale.ROOT, " · RAM used %.0f MB", e.getPss() / 1024.0));
+                    if (e.getDescription() != null) sb.append(" · ").append(e.getDescription());
+                    sb.append('\n');
+                }
+            } catch (Throwable t) { sb.append("unavailable: ").append(t).append('\n'); }
+        } else {
+            sb.append("Needs Android 11+\n");
+        }
+        sb.append("\n=== Logcat ===\n").append(readLogcat());
+        return sb.toString();
+    }
+
+    private String readLogcat() {
+        String[][] cmds = {
+                {"logcat", "-d", "-v", "threadtime", "-b", "main", "-b", "system", "-b", "crash", "-t", "4000"},
+                {"logcat", "-d", "-v", "threadtime", "-t", "4000"}};
+        for (String[] cmd : cmds) {
+            try {
+                Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+                StringBuilder out = new StringBuilder();
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = r.readLine()) != null) out.append(line).append('\n');
+                }
+                p.waitFor();
+                if (out.length() > 200) return out.toString();
+            } catch (Exception ignored) {}
+        }
+        return "logcat unavailable\n";
+    }
+
+    private static String exitReason(int r) {
+        switch (r) {
+            case 1: return "EXIT_SELF";
+            case 2: return "SIGNALED (killed by the system)";
+            case 3: return "LOW_MEMORY (ran out of RAM)";
+            case 4: return "CRASH (Java)";
+            case 5: return "CRASH_NATIVE (game code)";
+            case 6: return "ANR (froze)";
+            case 7: return "INITIALIZATION_FAILURE";
+            case 9: return "EXCESSIVE_RESOURCE_USAGE";
+            case 10: return "USER_REQUESTED";
+            case 11: return "USER_STOPPED";
+            case 12: return "DEPENDENCY_DIED";
+            case 13: return "OTHER";
+            case 14: return "FREEZER";
+            default: return "reason " + r;
+        }
+    }
+
+    private void presentCrashLog(String report, File saved) {
+        String shown = report.length() > 60000
+                ? report.substring(0, 6000) + "\n…\n" + report.substring(report.length() - 54000) : report;
+        final String share = report.length() > 150000
+                ? report.substring(0, 8000) + "\n…\n" + report.substring(report.length() - 142000) : report;
+        TextView t = ModernUi.text(this, shown, 10, Color.WHITE);
+        t.setTypeface(Typeface.MONOSPACE);
+        t.setTextIsSelectable(true);
+        t.setPadding(dp(16), dp(8), dp(16), dp(8));
+        ScrollView sv = new ScrollView(this);
+        sv.addView(t);
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Crash log")
+                .setView(sv)
+                .setPositiveButton("Share", (d, w) -> {
+                    Intent i = new Intent(Intent.ACTION_SEND);
+                    i.setType("text/plain");
+                    i.putExtra(Intent.EXTRA_SUBJECT, "GTA IV crash log");
+                    i.putExtra(Intent.EXTRA_TEXT, share);
+                    try { startActivity(Intent.createChooser(i, "Share crash log")); }
+                    catch (Exception e) { toast("Saved in " + saved.getPath()); }
+                })
+                .setNeutralButton("Copy", (d, w) -> {
+                    android.content.ClipboardManager cm =
+                            (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("GTA IV crash log", share));
+                    toast("Copied");
+                })
                 .setNegativeButton("Close", null)
                 .show();
     }
