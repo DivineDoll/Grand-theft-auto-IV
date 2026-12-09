@@ -52,6 +52,21 @@ jobs:
           unzip -o -q "$APK" 'assets/*' -d base/x || true
           if [ -d base/x/assets ]; then cp -rn base/x/assets/. "$APP/assets/"; fi
 
+      - name: Diagnóstico JNI
+        run: |
+          {
+            echo "BASE_TAG=$BASE_TAG"
+            echo "== commit: $(git log -1 --format=%H)"
+            echo "== versionName"; grep -n -E "versionName|versionCode|applicationId" os/android/app/build.gradle.kts
+            echo "== APK base"; ls -la base/*.apk
+            echo "== libs del APK base"; unzip -l base/*.apk | grep -E "lib/arm64|classes" 
+            echo "== loadLibrary en Java"; grep -rn "loadLibrary" os/android/app/src/main/java | cut -c1-170
+            echo "== natives declarados en Java"; grep -rhoE "native [^(;=]+[(]" os/android/app/src/main/java | sort -u
+            echo "== simbolos JNI en las .so"
+            for f in os/android/app/src/main/jniLibs/arm64-v8a/*.so; do echo "-- $f"; strings -a "$f" | grep -E "^Java_com_libertyrecomp" | sort -u; done
+          } > diag.txt 2>&1 || true
+          wc -l diag.txt
+
       - name: Paquetes del SDK
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
@@ -97,3 +112,9 @@ jobs:
         with:
           name: GTA 4
           path: GTA 4.apk
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diag
+          path: diag.txt
