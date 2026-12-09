@@ -116,7 +116,6 @@ public class LauncherActivity extends Activity {
         File external = getExternalFilesDir(null);
         mDataRoot = external != null ? external : getFilesDir();
         LauncherCrashCapture.install(mDataRoot);
-        PreviousExitCapture.capture(this,mDataRoot);
         if(!gameRunning()){
             migrateTouchPreferences();migratePerformanceGraphics();try{MobileConfig.ensureDefaults(MobileConfig.file(mDataRoot));}catch(IOException e){Log.w(TAG,"Default settings deferred",e);}
             android.content.SharedPreferences ui=getSharedPreferences("interface",Context.MODE_PRIVATE);
@@ -140,7 +139,6 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        new Thread(this::snapshotCrash, "CrashSnapshot").start();
         refreshDrivers();
         refreshStatus();
         if (mInstallerReady) refreshInstall();
@@ -233,420 +231,38 @@ public class LauncherActivity extends Activity {
         try{if(completion.isFile()&&completion.length()<4096){JSONObject progress=new JSONObject(new String(java.nio.file.Files.readAllBytes(completion.toPath()),StandardCharsets.UTF_8));double value=progress.optDouble("percent",-1);if(Double.isFinite(value)&&value>=0&&value<=100)return String.format(Locale.ROOT," · Progress %.2f%%",value);}}catch(Exception ignored){}
         return "";
     }
-    // ------------------------------------------------ Menú estilo GTA IV
-    private static final int GTA_ORANGE = 0xfff0a81c;
-    private LinearLayout mMenuItems;
-
     private View buildLayout() {
-        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
-        root.setBackgroundColor(Color.BLACK);
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        root.addView(content, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        android.widget.FrameLayout canvas=new android.widget.FrameLayout(this);
+        LauncherArtView artwork=new LauncherArtView(this);canvas.addView(artwork,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        View shade=new View(this);shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xe808090a,0xa008090a,0x1808090a}));canvas.addView(shade,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);ModernUi.safeInsets(this,root,26,8,0);canvas.addView(root,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        ScrollView viewport=new ScrollView(this);viewport.setFillViewport(true);viewport.setVerticalScrollBarEnabled(false);
+        LinearLayout block=new LinearLayout(this);block.setOrientation(LinearLayout.VERTICAL);block.setGravity(Gravity.BOTTOM);viewport.addView(block,new ScrollView.LayoutParams(-1,-1));
+        int width=Math.min(dp(500),(int)(getResources().getDisplayMetrics().widthPixels*.48f));root.addView(viewport,new LinearLayout.LayoutParams(width,0,1));
+        block.addView(buildCrashCard(),matchWrap(dp(3)));
+        mLastLaunch=ModernUi.text(this,"",12,0xffffb7a3);block.addView(mLastLaunch,matchWrap(dp(2)));
+        block.addView(ModernUi.text(this,"LIBERTY CITY IS WAITING",12,ModernUi.ACCENT));
+        TextView brand=ModernUi.text(this,"Grand Theft Auto IV",38,ModernUi.TEXT);brand.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));block.addView(brand,matchWrap(dp(8)));
+        mLaunchSummary=ModernUi.text(this,launchSummary(),12,ModernUi.MUTED);block.addView(mLaunchSummary,matchWrap(dp(7)));
+        mStatus=ModernUi.text(this,"Checking game files…",12,ModernUi.MUTED);LinearLayout.LayoutParams statusGap=matchWrap(dp(5));statusGap.bottomMargin=dp(22);block.addView(mStatus,statusGap);
+        mPlay=ModernUi.icon(this,"Play","play",true);mPlay.setTextSize(19);mPlay.setOnClickListener(v->play(false));LinearLayout playRow=new LinearLayout(this);playRow.addView(mPlay,new LinearLayout.LayoutParams(0,dp(50),1));Button overflow=ModernUi.button(this,"⋯",false);overflow.setTextSize(24);overflow.setContentDescription("More actions");LinearLayout.LayoutParams overflowSize=new LinearLayout.LayoutParams(dp(48),dp(50));overflowSize.leftMargin=dp(8);playRow.addView(overflow,overflowSize);overflow.setOnClickListener(v->showLogs());block.addView(playRow);
+        LinearLayout actions=new LinearLayout(this);actions.setOrientation(LinearLayout.VERTICAL);
+        launcherAction(actions,"Settings","settings",this::showSettings);launcherAction(actions,"Game files","folder",this::showFilesPanel);
+        launcherAction(actions,"Touch controls","touch",this::showTouchSettings);launcherAction(actions,"Drivers","driver",this::showDriverPanel);
 
-        // Imagen arriba, entera (sin recortes), pegada a la derecha sobre fondo blanco.
-        android.widget.FrameLayout art = new android.widget.FrameLayout(this);
-        art.setBackgroundColor(Color.WHITE);
-        ImageView image = new ImageView(this);
-        image.setScaleType(ImageView.ScaleType.FIT_END);
-        image.setImageResource(R.drawable.launcher_bg);
-        art.addView(image, new android.widget.FrameLayout.LayoutParams(-1, -1));
-        content.addView(art, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        // Franja negra de abajo, como el título de GTA IV en PC.
-        LinearLayout strip = new LinearLayout(this);
-        strip.setOrientation(LinearLayout.VERTICAL);
-        strip.setBackgroundColor(Color.BLACK);
-        strip.setPadding(dp(26), dp(6), dp(26), dp(6));
-        strip.addView(buildCrashCard(), matchWrap(dp(2)));
-        mLastLaunch = ModernUi.text(this, "", 12, 0xffffb7a3);
-        strip.addView(mLastLaunch, matchWrap(0));
-        mStatus = ModernUi.text(this, "Checking game files…", 12, ModernUi.MUTED);
-        strip.addView(mStatus, matchWrap(dp(2)));
-        mLaunchSummary = ModernUi.text(this, launchSummary(), 12, Color.WHITE);   // se muestra en Settings
-        mAchievementSummary = ModernUi.text(this, "", 12, Color.WHITE);
-
-        mMenuItems = new LinearLayout(this);
-        mMenuItems.setGravity(Gravity.CENTER_VERTICAL);
-        mPlay = menuItem("Play", () -> play(false));
-        mMenuItems.addView(mPlay);
-        mMenuItems.addView(menuItem("Settings", this::showGtaSettings));
-        mMenuItems.addView(menuItem("Game files", this::showFilesPanel));
-        mMenuItems.addView(menuItem("Touch", this::showTouchSettings));
-        mMenuItems.addView(menuItem("Drivers", this::showDriverPanel));
-        mMenuItems.addView(menuItem("Achievements", this::showAchievements));
-        mMenuItems.addView(menuItem("Logs", this::showLogs));
-        mMenuItems.addView(menuItem("Crash log", this::showCrashLog));
-        mMenuItems.addView(menuItem("Exit", this::finishAndRemoveTask));
-        HorizontalScrollView menu = new HorizontalScrollView(this);
-        menu.setHorizontalScrollBarEnabled(false);
-        menu.addView(mMenuItems);
-        strip.addView(menu, matchWrap(dp(2)));
-
-        View line = new View(this);
-        line.setBackgroundColor(0xff3a3a3a);
-        strip.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
-
-        LinearLayout footer = new LinearLayout(this);
-        footer.setGravity(Gravity.CENTER_VERTICAL);
-        footer.setPadding(0, dp(4), 0, 0);
-        TextView version = ModernUi.text(this, versionLine(), 11, ModernUi.MUTED);
-        footer.addView(version, new LinearLayout.LayoutParams(0, -2, 1));
-        footer.addView(ModernUi.text(this, "Ⓐ Select    Ⓑ Back", 11, Color.WHITE),
-                new LinearLayout.LayoutParams(-2, -2));
-        strip.addView(footer, matchWrap(0));
-        content.addView(strip, new LinearLayout.LayoutParams(-1, -2));
-
-        buildSecondaryPanels();
-        return root;
-    }
-
-    /** Ítem de la barra: blanco; naranja al tocarlo, al tenerlo seleccionado o con el foco del mando. */
-    private Button menuItem(String label, Runnable action) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setAllCaps(false);
-        b.setTextSize(18);
-        b.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
-        b.setTextColor(new android.content.res.ColorStateList(
-                new int[][]{{-android.R.attr.state_enabled}, {android.R.attr.state_pressed},
-                        {android.R.attr.state_selected}, {android.R.attr.state_focused}, {}},
-                new int[]{0xff6b6b6b, GTA_ORANGE, GTA_ORANGE, GTA_ORANGE, Color.WHITE}));
-        b.setBackgroundColor(Color.TRANSPARENT);
-        b.setStateListAnimator(null);
-        b.setMinWidth(0);
-        b.setMinimumWidth(0);
-        b.setMinHeight(0);
-        b.setMinimumHeight(0);
-        b.setPadding(dp(12), dp(8), dp(12), dp(8));
-        b.setFocusable(true);
-        b.setOnClickListener(v -> {
-            if (mMenuItems != null)
-                for (int i = 0; i < mMenuItems.getChildCount(); i++) mMenuItems.getChildAt(i).setSelected(false);
-            v.setSelected(true);
-            action.run();
-        });
-        return b;
-    }
-
-    private TextView settingsHeader(String title) {
-        TextView t = ModernUi.text(this, title, 12, GTA_ORANGE);
-        t.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
-        t.setPadding(0, dp(12), 0, dp(4));
-        return t;
-    }
-
-    /** Settings: especificaciones del teléfono, preset gráfico y configuración actual. */
-    private static final String[] PRESET_NAMES = {"Very Low", "Low", "Medium", "High", "Ultra"};
-    private static final String[] PRESET_KEYS = {"resolution", "gta4_native_upscaler", "gta4_native_anti_aliasing",
-            "gta4_native_smaa_quality", "gta4_frame_limit", "gta4_shadow_map_base_size", "gta4_reflection_resolution"};
-    private static final String[][] PRESET_VALUES = {
-            {"854x480", "native", "off",  "low",    "30", "256",  "quarter"},
-            {"540p",    "native", "off",  "low",    "30", "256",  "half"},
-            {"720p",    "native", "fxaa", "low",    "30", "512",  "half"},
-            {"900p",    "native", "smaa", "medium", "30", "768",  "original"},
-            {"1080p",   "native", "smaa", "high",   "60", "1024", "full"}};
-
-    private java.util.Map<String, String> currentGraphics() {
-        java.util.Map<String, String> c = new java.util.HashMap<>();
-        try { c.putAll(MobileConfig.read(MobileConfig.file(mDataRoot))); } catch (Exception ignored) {}
-        try { c.putAll(PendingSettings.read(mDataRoot)); } catch (Exception ignored) {}
-        return c;
-    }
-
-    /** El preset que coincide con la configuración actual, o "Custom" si se cambió algo a mano. */
-    private String currentPreset() {
-        java.util.Map<String, String> c = currentGraphics();
-        for (int p = 0; p < PRESET_NAMES.length; p++) {
-            boolean same = true;
-            for (int k = 0; k < PRESET_KEYS.length && same; k++) {
-                String key = PRESET_KEYS[k];
-                if (key.equals("gta4_native_smaa_quality") && !"smaa".equals(PRESET_VALUES[p][2])) continue;
-                String v = c.containsKey(key) ? c.get(key) : MobileConfig.DEFAULTS.get(key);
-                same = PRESET_VALUES[p][k].equals(v);
-            }
-            if (same) return PRESET_NAMES[p];
+        block.addView(actions,matchWrap(dp(2)));
+        LinearLayout footer=new LinearLayout(this);footer.setGravity(Gravity.CENTER_VERTICAL);footer.addView(ModernUi.text(this,versionLine(),11,ModernUi.MUTED),new LinearLayout.LayoutParams(-2,-2));LinearLayout links=new LinearLayout(this);links.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);addFooterLink(links,"YouTube ↗","https://youtube.com/@xhyn_ph");addFooterLink(links,"Telegram ↗","https://t.me/xhynports");addFooterLink(links,"GitHub ↗","https://github.com/XHYN-PH/Grand Theft Auto IV-recomp");HorizontalScrollView linkStrip=new HorizontalScrollView(this);linkStrip.setHorizontalScrollBarEnabled(false);linkStrip.setFillViewport(true);linkStrip.addView(links);footer.addView(linkStrip,new LinearLayout.LayoutParams(0,-2,1));root.addView(footer,matchWrap(dp(3)));
+        if(getResources().getDisplayMetrics().widthPixels>getResources().getDisplayMetrics().heightPixels){
+            LinearLayout achievements=ModernUi.panel(this);achievements.setBackground(ModernUi.surface(this,0xc4181a1c,12));
+            achievements.addView(ModernUi.text(this,"ACHIEVEMENTS",11,ModernUi.ACCENT));mAchievementSummary=ModernUi.text(this,"Prepare the installed game’s achievement list",14,ModernUi.TEXT);mAchievementSummary.setPadding(0,dp(6),0,dp(6));achievements.addView(mAchievementSummary);
+            Button browse=ModernUi.icon(this,"View achievements","trophy",false);browse.setOnClickListener(v->showAchievements());achievements.addView(browse,new LinearLayout.LayoutParams(-1,dp(38)));
+            android.widget.FrameLayout.LayoutParams card=new android.widget.FrameLayout.LayoutParams(dp(235),-2,Gravity.RIGHT|Gravity.BOTTOM);canvas.addView(achievements,card);
+            footer.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{android.widget.FrameLayout.LayoutParams p=(android.widget.FrameLayout.LayoutParams)achievements.getLayoutParams();int margin=canvas.getHeight()-root.getTop()-footer.getTop()+dp(8);if(p.bottomMargin!=margin||p.rightMargin!=root.getPaddingRight()){p.setMargins(0,0,root.getPaddingRight(),margin);achievements.setLayoutParams(p);}});
+            ModernUi.enter(this,achievements,0);
         }
-        return "Custom";
+        footer.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->artwork.setNavigationTop(root.getTop()+footer.getTop()));
+        ModernUi.enter(this,block,0);buildSecondaryPanels();return canvas;
     }
-
-    private boolean applyPreset(int p) {
-        if (gameRunning()) { toast("Quit the game before changing the preset."); return false; }
-        java.util.Map<String, String> changes = new java.util.LinkedHashMap<>();
-        for (int k = 0; k < PRESET_KEYS.length; k++) changes.put(PRESET_KEYS[k], PRESET_VALUES[p][k]);
-        try {
-            MobileConfig.update(MobileConfig.file(mDataRoot), changes);
-            return true;
-        } catch (IOException e) {
-            Log.w(TAG, "Preset not saved", e);
-            toast("Could not save the preset.");
-            return false;
-        }
-    }
-
-    private void showGtaSettings() {
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(22), dp(4), dp(22), dp(8));
-
-        ActivityManager.MemoryInfo mem = new ActivityManager.MemoryInfo();
-        ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
-        if (am != null) am.getMemoryInfo(mem);
-        String soc = Build.VERSION.SDK_INT >= 31 ? (Build.SOC_MANUFACTURER + " " + Build.SOC_MODEL) : Build.HARDWARE;
-        String specs = Build.MANUFACTURER + " " + Build.MODEL
-                + "\nAndroid " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")"
-                + "\nSoC: " + soc
-                + "\nGPU: " + GpuInfo.renderer()
-                + "\nCPU: " + Runtime.getRuntime().availableProcessors() + " cores"
-                + String.format(Locale.ROOT, "\nRAM: %.1f GB", mem.totalMem / 1073741824.0);
-        body.addView(settingsHeader("YOUR PHONE"));
-        body.addView(ModernUi.text(this, specs, 13, Color.WHITE));
-
-        body.addView(settingsHeader("GRAPHICS"));
-        TextView presetLabel = ModernUi.text(this, "", 13, Color.WHITE);
-        body.addView(presetLabel);
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        HorizontalScrollView rowScroll = new HorizontalScrollView(this);
-        rowScroll.setHorizontalScrollBarEnabled(false);
-        rowScroll.addView(row);
-        body.addView(rowScroll);
-        body.addView(ModernUi.text(this,
-                "Changing any option in “Graphics & more” switches this to Custom.", 11, ModernUi.MUTED));
-
-        body.addView(settingsHeader("CURRENT CONFIGURATION"));
-        TextView summary = ModernUi.text(this, "", 13, Color.WHITE);
-        body.addView(summary);
-
-        Runnable refresh = () -> {
-            String current = currentPreset();
-            presetLabel.setText("Preset: " + current);
-            for (int i = 0; i < row.getChildCount(); i++)
-                row.getChildAt(i).setSelected(current.equals(PRESET_NAMES[i]));
-            summary.setText(launchSummary());
-            if (mLaunchSummary != null) mLaunchSummary.setText(launchSummary());
-        };
-        for (int p = 0; p < PRESET_NAMES.length; p++) {
-            final int index = p;
-            Button b = menuItem(PRESET_NAMES[p], () -> {});
-            b.setTextSize(15);
-            b.setOnClickListener(v -> { if (applyPreset(index)) refresh.run(); });
-            row.addView(b);
-        }
-        refresh.run();
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(body);
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Settings")
-                .setView(scroll)
-                .setPositiveButton("Graphics & more", (d, w) -> showSettings())
-                .setNegativeButton("Close", null)
-                .show();
-    }
-
-    // ------------------------------------------------ Crash log propio
-    private void showCrashLog() {
-        toast("Collecting crash log…");
-        new Thread(() -> {
-            String report = buildCrashReport();
-            File saved = new File(mDataRoot, "gta4_crash_log.txt");
-            try (OutputStream o = new FileOutputStream(saved)) {
-                o.write(report.getBytes(StandardCharsets.UTF_8));
-            } catch (Exception ignored) {}
-            mMain.post(() -> presentCrashLog(report, saved));
-        }, "CrashLog").start();
-    }
-
-    private String buildCrashReport() {
-        StringBuilder sb = new StringBuilder();
-        sb.append("=== GTA IV crash log ===\n").append(new java.util.Date()).append('\n');
-        sb.append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append(" · Android ")
-                .append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
-        try { sb.append("GPU: ").append(GpuInfo.renderer()).append('\n'); } catch (Throwable ignored) {}
-        ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
-        if (am != null) {
-            ActivityManager.MemoryInfo mem = new ActivityManager.MemoryInfo();
-            am.getMemoryInfo(mem);
-            sb.append(String.format(Locale.ROOT, "RAM: %.1f GB total, %.1f GB free now, low=%b\n",
-                    mem.totalMem / 1073741824.0, mem.availMem / 1073741824.0, mem.lowMemory));
-        }
-        sb.append("Preset: ").append(currentPreset()).append('\n');
-        try { sb.append(launchSummary()).append("\n\n"); } catch (Throwable ignored) {}
-
-        File snapFile = new File(mDataRoot, "crash_snapshot.txt");
-        sb.append("=== Crash snapshot (saved when the game closed) ===\n")
-                .append(snapFile.isFile() ? tailOf(snapFile, 300) : "none yet\n").append('\n');
-        sb.append("=== Last exits (Android) ===\n");
-        if (Build.VERSION.SDK_INT >= 30 && am != null) {
-            try {
-                for (android.app.ApplicationExitInfo e : am.getHistoricalProcessExitReasons(getPackageName(), 0, 8)) {
-                    sb.append(new java.util.Date(e.getTimestamp())).append(" · ").append(e.getProcessName())
-                            .append(" · ").append(exitReason(e.getReason()))
-                            .append(" · status ").append(e.getStatus())
-                            .append(String.format(Locale.ROOT, " · RAM used %.0f MB", e.getPss() / 1024.0));
-                    if (e.getDescription() != null) sb.append(" · ").append(e.getDescription());
-                    sb.append('\n');
-                }
-            } catch (Throwable t) { sb.append("unavailable: ").append(t).append('\n'); }
-        } else {
-            sb.append("Needs Android 11+\n");
-        }
-        sb.append(recentLogs());
-        sb.append("\n=== Logcat ===\n").append(readLogcat());
-        return sb.toString();
-    }
-
-    /** Logs propios del juego modificados en los últimos 30 minutos (la cola de cada uno). */
-    private String recentLogs() {
-        StringBuilder sb = new StringBuilder("\n=== Game log files (last 30 min) ===\n");
-        java.util.List<File> found = new java.util.ArrayList<>();
-        collectLogs(mDataRoot, 0, System.currentTimeMillis() - 30 * 60 * 1000L, found);
-        found.sort((a, b) -> Long.compare(b.lastModified(), a.lastModified()));
-        if (found.isEmpty()) sb.append("none found\n");
-        for (int i = 0; i < Math.min(5, found.size()); i++) {
-            File f = found.get(i);
-            sb.append("\n--- ").append(f.getPath().replace(mDataRoot.getPath(), ""))
-                    .append(" (").append(f.length() / 1024).append(" KB) ---\n");
-            sb.append(tailOf(f, 250));
-        }
-        return sb.toString();
-    }
-
-    private void collectLogs(File dir, int depth, long since, java.util.List<File> out) {
-        File[] files = dir.listFiles();
-        if (files == null || depth > 5) return;
-        for (File f : files) {
-            String n = f.getName().toLowerCase(Locale.ROOT);
-            if (f.isDirectory()) {
-                if (n.equals("install") || n.equals("game") || n.contains("cache")) continue;
-                collectLogs(f, depth + 1, since, out);
-            } else if ((n.endsWith(".log") || n.endsWith(".txt") || n.contains("log") || n.contains("crash"))
-                    && f.lastModified() >= since && !n.equals("gta4_crash_log.txt") && !n.endsWith(".json") && !n.equals("crash_snapshot.txt")) {
-                out.add(f);
-            }
-        }
-    }
-
-    private static String tailOf(File f, int lines) {
-        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(f, "r")) {
-            long len = raf.length(), start = Math.max(0, len - 64 * 1024);
-            raf.seek(start);
-            byte[] b = new byte[(int) (len - start)];
-            raf.readFully(b);
-            String[] all = new String(b, StandardCharsets.UTF_8).split("\n");
-            StringBuilder sb = new StringBuilder();
-            for (int i = Math.max(0, all.length - lines); i < all.length; i++) sb.append(all[i]).append('\n');
-            return sb.toString();
-        } catch (Exception e) {
-            return "unreadable: " + e + "\n";
-        }
-    }
-
-    /** Al volver del juego: si el proceso :game murió por una señal, guarda al instante sus líneas de logcat. */
-    private void snapshotCrash() {
-        if (Build.VERSION.SDK_INT < 30) return;
-        try {
-            ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
-            if (am == null) return;
-            android.content.SharedPreferences prefs = getSharedPreferences("gta4_crash", Context.MODE_PRIVATE);
-            long last = prefs.getLong("last_exit", 0);
-            for (android.app.ApplicationExitInfo e : am.getHistoricalProcessExitReasons(getPackageName(), 0, 5)) {
-                if (e.getProcessName() == null || !e.getProcessName().endsWith(":game")) continue;
-                if (e.getTimestamp() <= last) return;
-                int r = e.getReason();
-                if (r != 2 && r != 4 && r != 5) return;
-                String pid = " " + e.getPid() + " ";
-                java.util.ArrayList<String> keep = new java.util.ArrayList<>();
-                for (String line : readLogcat().split("\n")) {
-                    if (!line.contains(pid)) continue;
-                    if (line.contains(" E ") || line.contains(" F ") || line.contains("libsigchain") || line.contains("DEBUG"))
-                        keep.add(line);
-                }
-                StringBuilder sb = new StringBuilder();
-                sb.append("Exit: ").append(new java.util.Date(e.getTimestamp())).append(" · ").append(exitReason(r))
-                        .append(" · status ").append(e.getStatus()).append(" · pid ").append(e.getPid()).append('\n');
-                for (int i = Math.max(0, keep.size() - 300); i < keep.size(); i++) sb.append(keep.get(i)).append('\n');
-                if (keep.isEmpty()) sb.append("(no error lines left in logcat)\n");
-                try (OutputStream o = new FileOutputStream(new File(mDataRoot, "crash_snapshot.txt"))) {
-                    o.write(sb.toString().getBytes(StandardCharsets.UTF_8));
-                }
-                prefs.edit().putLong("last_exit", e.getTimestamp()).apply();
-                return;
-            }
-        } catch (Throwable ignored) {}
-    }
-
-    private String readLogcat() {
-        String[][] cmds = {
-                {"logcat", "-d", "-v", "threadtime", "-b", "main", "-b", "system", "-b", "crash", "-t", "4000"},
-                {"logcat", "-d", "-v", "threadtime", "-t", "4000"}};
-        for (String[] cmd : cmds) {
-            try {
-                Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
-                StringBuilder out = new StringBuilder();
-                try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
-                    String line;
-                    while ((line = r.readLine()) != null) out.append(line).append('\n');
-                }
-                p.waitFor();
-                if (out.length() > 200) return out.toString();
-            } catch (Exception ignored) {}
-        }
-        return "logcat unavailable\n";
-    }
-
-    private static String exitReason(int r) {
-        switch (r) {
-            case 1: return "EXIT_SELF";
-            case 2: return "SIGNALED (killed by the system)";
-            case 3: return "LOW_MEMORY (ran out of RAM)";
-            case 4: return "CRASH (Java)";
-            case 5: return "CRASH_NATIVE (game code)";
-            case 6: return "ANR (froze)";
-            case 7: return "INITIALIZATION_FAILURE";
-            case 9: return "EXCESSIVE_RESOURCE_USAGE";
-            case 10: return "USER_REQUESTED";
-            case 11: return "USER_STOPPED";
-            case 12: return "DEPENDENCY_DIED";
-            case 13: return "OTHER";
-            case 14: return "FREEZER";
-            default: return "reason " + r;
-        }
-    }
-
-    private void presentCrashLog(String report, File saved) {
-        String shown = report.length() > 60000
-                ? report.substring(0, 6000) + "\n…\n" + report.substring(report.length() - 54000) : report;
-        final String share = report.length() > 150000
-                ? report.substring(0, 8000) + "\n…\n" + report.substring(report.length() - 142000) : report;
-        TextView t = ModernUi.text(this, shown, 10, Color.WHITE);
-        t.setTypeface(Typeface.MONOSPACE);
-        t.setTextIsSelectable(true);
-        t.setPadding(dp(16), dp(8), dp(16), dp(8));
-        ScrollView sv = new ScrollView(this);
-        sv.addView(t);
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Crash log")
-                .setView(sv)
-                .setPositiveButton("Share", (d, w) -> {
-                    Intent i = new Intent(Intent.ACTION_SEND);
-                    i.setType("text/plain");
-                    i.putExtra(Intent.EXTRA_SUBJECT, "GTA IV crash log");
-                    i.putExtra(Intent.EXTRA_TEXT, share);
-                    try { startActivity(Intent.createChooser(i, "Share crash log")); }
-                    catch (Exception e) { toast("Saved in " + saved.getPath()); }
-                })
-                .setNeutralButton("Copy", (d, w) -> {
-                    android.content.ClipboardManager cm =
-                            (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                    if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("GTA IV crash log", share));
-                    toast("Copied");
-                })
-                .setNegativeButton("Close", null)
-                .show();
-    }
-
     private void addFooterLink(LinearLayout links,String label,String url){
         TextView link=ModernUi.text(this,label,12,ModernUi.ACCENT);link.setPadding(dp(10),dp(4),dp(3),0);link.setMinHeight(dp(24));link.setGravity(Gravity.CENTER);link.setSingleLine(true);
         link.setContentDescription(label+", "+url);
@@ -889,6 +505,7 @@ public class LauncherActivity extends Activity {
 
     private void refreshCrash() {
         new Thread(() -> {
+            PreviousExitCapture.captureNow(this,mDataRoot);
             CrashReports.Report report = CrashReports.collect(this, mDataRoot);
             mMain.post(() -> {
                 mCrash = report;
@@ -898,7 +515,7 @@ public class LauncherActivity extends Activity {
                 }
                 mCrashText.setText(report.headline + "\n\nSaved to Android/data/" + getPackageName()
                         + "/files/crash_reports/" + report.file.getName()
-                        + "\nPlease attach it to an issue on GitHub (vaduur/LibertyRecompAndroid), "
+                        + "\nPlease attach it to an issue on GitHub (XHYN-PH/Grand Theft Auto IV-recomp), "
                         + "or press Share report to send it from here.");
                 mCrashCard.setVisibility(View.VISIBLE);
             });
@@ -1401,6 +1018,8 @@ public class LauncherActivity extends Activity {
                     String result;
                     try(java.io.OutputStream output=getContentResolver().openOutputStream(uri)) {
                         if(output==null)throw new IOException("Cannot open the selected file");
+                        PreviousExitCapture.captureNow(this,mDataRoot);
+                        CrashReports.collect(this,mDataRoot);
                         DebugLogArchive.write(output,mDataRoot,getFilesDir(),mLogSession);result="Debug logs exported.";
                     }catch(IOException|RuntimeException error){result="Log export failed: "+error.getMessage();}
                     final String message=result;mMain.post(()->{setBusy(false,null);toast(message);});

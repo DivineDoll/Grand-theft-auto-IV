@@ -761,6 +761,9 @@ CMakeUserPresets.json
 /.github/workflows/*
 !/.github/workflows/repository-checks.yml
 !/.github/workflows/android-checks.yml
+!/.github/workflows/android-stock-layer.yml
+!/.github/workflows/publish-android-v442-layer-test1.yml
+!/.github/workflows/publish-android-base-english-test2.yml
 !/.github/workflows/build-macos.yml
 !/.github/workflows/publish-android-test10.yml
 !/.github/workflows/publish-android-test12.yml
@@ -818,3 +821,4 @@ CMakeUserPresets.json
 !/tools/run_recomp_core_tests.py
 !/tools/recomp_binary_audit.py
 !/tools/test_recomp_binary_audit.py
+!/tools/test_native_crash_capture.cpp

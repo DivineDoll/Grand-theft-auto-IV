@@ -5,7 +5,7 @@ on:
     inputs:
       base_tag:
         description: "Release de XHYN-PH/XHYN-IV-recomp del que se sacan las .so"
-        default: "0.5.9.3-xhyn-r2-test12"
+        default: "0.9.24-xhyn-base-english-test2"
   push:
     branches: [main]
 
@@ -19,7 +19,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       BASE_REPO: XHYN-PH/XHYN-IV-recomp
-      BASE_TAG: ${{ inputs.base_tag || '0.5.9.3-xhyn-r2-test12' }}
+      BASE_TAG: ${{ inputs.base_tag || '0.9.24-xhyn-base-english-test2' }}
     steps:
       - uses: actions/checkout@v4
 
