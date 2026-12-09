@@ -140,6 +140,7 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        new Thread(this::snapshotCrash, "CrashSnapshot").start();
         refreshDrivers();
         refreshStatus();
         if (mInstallerReady) refreshInstall();
@@ -473,6 +474,9 @@ public class LauncherActivity extends Activity {
         sb.append("Preset: ").append(currentPreset()).append('\n');
         try { sb.append(launchSummary()).append("\n\n"); } catch (Throwable ignored) {}
 
+        File snapFile = new File(mDataRoot, "crash_snapshot.txt");
+        sb.append("=== Crash snapshot (saved when the game closed) ===\n")
+                .append(snapFile.isFile() ? tailOf(snapFile, 300) : "none yet\n").append('\n');
         sb.append("=== Last exits (Android) ===\n");
         if (Build.VERSION.SDK_INT >= 30 && am != null) {
             try {
@@ -518,7 +522,7 @@ public class LauncherActivity extends Activity {
                 if (n.equals("install") || n.equals("game") || n.contains("cache")) continue;
                 collectLogs(f, depth + 1, since, out);
             } else if ((n.endsWith(".log") || n.endsWith(".txt") || n.contains("log") || n.contains("crash"))
-                    && f.lastModified() >= since && !n.equals("gta4_crash_log.txt")) {
+                    && f.lastModified() >= since && !n.equals("gta4_crash_log.txt") && !n.endsWith(".json") && !n.equals("crash_snapshot.txt")) {
                 out.add(f);
             }
         }
@@ -537,6 +541,40 @@ public class LauncherActivity extends Activity {
         } catch (Exception e) {
             return "unreadable: " + e + "\n";
         }
+    }
+
+    /** Al volver del juego: si el proceso :game murió por una señal, guarda al instante sus líneas de logcat. */
+    private void snapshotCrash() {
+        if (Build.VERSION.SDK_INT < 30) return;
+        try {
+            ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+            if (am == null) return;
+            android.content.SharedPreferences prefs = getSharedPreferences("gta4_crash", Context.MODE_PRIVATE);
+            long last = prefs.getLong("last_exit", 0);
+            for (android.app.ApplicationExitInfo e : am.getHistoricalProcessExitReasons(getPackageName(), 0, 5)) {
+                if (e.getProcessName() == null || !e.getProcessName().endsWith(":game")) continue;
+                if (e.getTimestamp() <= last) return;
+                int r = e.getReason();
+                if (r != 2 && r != 4 && r != 5) return;
+                String pid = " " + e.getPid() + " ";
+                java.util.ArrayList<String> keep = new java.util.ArrayList<>();
+                for (String line : readLogcat().split("\n")) {
+                    if (!line.contains(pid)) continue;
+                    if (line.contains(" E ") || line.contains(" F ") || line.contains("libsigchain") || line.contains("DEBUG"))
+                        keep.add(line);
+                }
+                StringBuilder sb = new StringBuilder();
+                sb.append("Exit: ").append(new java.util.Date(e.getTimestamp())).append(" · ").append(exitReason(r))
+                        .append(" · status ").append(e.getStatus()).append(" · pid ").append(e.getPid()).append('\n');
+                for (int i = Math.max(0, keep.size() - 300); i < keep.size(); i++) sb.append(keep.get(i)).append('\n');
+                if (keep.isEmpty()) sb.append("(no error lines left in logcat)\n");
+                try (OutputStream o = new FileOutputStream(new File(mDataRoot, "crash_snapshot.txt"))) {
+                    o.write(sb.toString().getBytes(StandardCharsets.UTF_8));
+                }
+                prefs.edit().putLong("last_exit", e.getTimestamp()).apply();
+                return;
+            }
+        } catch (Throwable ignored) {}
     }
 
     private String readLogcat() {
