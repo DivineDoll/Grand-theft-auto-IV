@@ -231,38 +231,139 @@ public class LauncherActivity extends Activity {
         try{if(completion.isFile()&&completion.length()<4096){JSONObject progress=new JSONObject(new String(java.nio.file.Files.readAllBytes(completion.toPath()),StandardCharsets.UTF_8));double value=progress.optDouble("percent",-1);if(Double.isFinite(value)&&value>=0&&value<=100)return String.format(Locale.ROOT," · Progress %.2f%%",value);}}catch(Exception ignored){}
         return "";
     }
-    private View buildLayout() {
-        android.widget.FrameLayout canvas=new android.widget.FrameLayout(this);
-        LauncherArtView artwork=new LauncherArtView(this);canvas.addView(artwork,new android.widget.FrameLayout.LayoutParams(-1,-1));
-        View shade=new View(this);shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xe808090a,0xa008090a,0x1808090a}));canvas.addView(shade,new android.widget.FrameLayout.LayoutParams(-1,-1));
-        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);ModernUi.safeInsets(this,root,26,8,0);canvas.addView(root,new android.widget.FrameLayout.LayoutParams(-1,-1));
-        ScrollView viewport=new ScrollView(this);viewport.setFillViewport(true);viewport.setVerticalScrollBarEnabled(false);
-        LinearLayout block=new LinearLayout(this);block.setOrientation(LinearLayout.VERTICAL);block.setGravity(Gravity.BOTTOM);viewport.addView(block,new ScrollView.LayoutParams(-1,-1));
-        int width=Math.min(dp(500),(int)(getResources().getDisplayMetrics().widthPixels*.48f));root.addView(viewport,new LinearLayout.LayoutParams(width,0,1));
-        block.addView(buildCrashCard(),matchWrap(dp(3)));
-        mLastLaunch=ModernUi.text(this,"",12,0xffffb7a3);block.addView(mLastLaunch,matchWrap(dp(2)));
-        block.addView(ModernUi.text(this,"LIBERTY CITY IS WAITING",12,ModernUi.ACCENT));
-        TextView brand=ModernUi.text(this,"Grand Theft Auto IV",38,ModernUi.TEXT);brand.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));block.addView(brand,matchWrap(dp(8)));
-        mLaunchSummary=ModernUi.text(this,launchSummary(),12,ModernUi.MUTED);block.addView(mLaunchSummary,matchWrap(dp(7)));
-        mStatus=ModernUi.text(this,"Checking game files…",12,ModernUi.MUTED);LinearLayout.LayoutParams statusGap=matchWrap(dp(5));statusGap.bottomMargin=dp(22);block.addView(mStatus,statusGap);
-        mPlay=ModernUi.icon(this,"Play","play",true);mPlay.setTextSize(19);mPlay.setOnClickListener(v->play(false));LinearLayout playRow=new LinearLayout(this);playRow.addView(mPlay,new LinearLayout.LayoutParams(0,dp(50),1));Button overflow=ModernUi.button(this,"⋯",false);overflow.setTextSize(24);overflow.setContentDescription("More actions");LinearLayout.LayoutParams overflowSize=new LinearLayout.LayoutParams(dp(48),dp(50));overflowSize.leftMargin=dp(8);playRow.addView(overflow,overflowSize);overflow.setOnClickListener(v->showLogs());block.addView(playRow);
-        LinearLayout actions=new LinearLayout(this);actions.setOrientation(LinearLayout.VERTICAL);
-        launcherAction(actions,"Settings","settings",this::showSettings);launcherAction(actions,"Game files","folder",this::showFilesPanel);
-        launcherAction(actions,"Touch controls","touch",this::showTouchSettings);launcherAction(actions,"Drivers","driver",this::showDriverPanel);
+    // ------------------------------------------------ Menú estilo GTA IV
+    private static final int GTA_ORANGE = 0xfff0a81c;
+    private LinearLayout mMenuItems;
 
-        block.addView(actions,matchWrap(dp(2)));
-        LinearLayout footer=new LinearLayout(this);footer.setGravity(Gravity.CENTER_VERTICAL);footer.addView(ModernUi.text(this,versionLine(),11,ModernUi.MUTED),new LinearLayout.LayoutParams(-2,-2));LinearLayout links=new LinearLayout(this);links.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);addFooterLink(links,"YouTube ↗","https://youtube.com/@xhyn_ph");addFooterLink(links,"Telegram ↗","https://t.me/xhynports");addFooterLink(links,"GitHub ↗","https://github.com/XHYN-PH/Grand Theft Auto IV-recomp");HorizontalScrollView linkStrip=new HorizontalScrollView(this);linkStrip.setHorizontalScrollBarEnabled(false);linkStrip.setFillViewport(true);linkStrip.addView(links);footer.addView(linkStrip,new LinearLayout.LayoutParams(0,-2,1));root.addView(footer,matchWrap(dp(3)));
-        if(getResources().getDisplayMetrics().widthPixels>getResources().getDisplayMetrics().heightPixels){
-            LinearLayout achievements=ModernUi.panel(this);achievements.setBackground(ModernUi.surface(this,0xc4181a1c,12));
-            achievements.addView(ModernUi.text(this,"ACHIEVEMENTS",11,ModernUi.ACCENT));mAchievementSummary=ModernUi.text(this,"Prepare the installed game’s achievement list",14,ModernUi.TEXT);mAchievementSummary.setPadding(0,dp(6),0,dp(6));achievements.addView(mAchievementSummary);
-            Button browse=ModernUi.icon(this,"View achievements","trophy",false);browse.setOnClickListener(v->showAchievements());achievements.addView(browse,new LinearLayout.LayoutParams(-1,dp(38)));
-            android.widget.FrameLayout.LayoutParams card=new android.widget.FrameLayout.LayoutParams(dp(235),-2,Gravity.RIGHT|Gravity.BOTTOM);canvas.addView(achievements,card);
-            footer.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{android.widget.FrameLayout.LayoutParams p=(android.widget.FrameLayout.LayoutParams)achievements.getLayoutParams();int margin=canvas.getHeight()-root.getTop()-footer.getTop()+dp(8);if(p.bottomMargin!=margin||p.rightMargin!=root.getPaddingRight()){p.setMargins(0,0,root.getPaddingRight(),margin);achievements.setLayoutParams(p);}});
-            ModernUi.enter(this,achievements,0);
-        }
-        footer.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->artwork.setNavigationTop(root.getTop()+footer.getTop()));
-        ModernUi.enter(this,block,0);buildSecondaryPanels();return canvas;
+    private View buildLayout() {
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        root.addView(content, new android.widget.FrameLayout.LayoutParams(-1, -1));
+
+        // Imagen arriba, entera (sin recortes), pegada a la derecha sobre fondo blanco.
+        android.widget.FrameLayout art = new android.widget.FrameLayout(this);
+        art.setBackgroundColor(Color.WHITE);
+        ImageView image = new ImageView(this);
+        image.setScaleType(ImageView.ScaleType.FIT_END);
+        image.setImageResource(R.drawable.launcher_bg);
+        art.addView(image, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        content.addView(art, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        // Franja negra de abajo, como el título de GTA IV en PC.
+        LinearLayout strip = new LinearLayout(this);
+        strip.setOrientation(LinearLayout.VERTICAL);
+        strip.setBackgroundColor(Color.BLACK);
+        strip.setPadding(dp(26), dp(6), dp(26), dp(6));
+        strip.addView(buildCrashCard(), matchWrap(dp(2)));
+        mLastLaunch = ModernUi.text(this, "", 12, 0xffffb7a3);
+        strip.addView(mLastLaunch, matchWrap(0));
+        mStatus = ModernUi.text(this, "Checking game files…", 12, ModernUi.MUTED);
+        strip.addView(mStatus, matchWrap(dp(2)));
+        mLaunchSummary = ModernUi.text(this, launchSummary(), 12, Color.WHITE);   // se muestra en Settings
+        mAchievementSummary = ModernUi.text(this, "", 12, Color.WHITE);
+
+        mMenuItems = new LinearLayout(this);
+        mMenuItems.setGravity(Gravity.CENTER_VERTICAL);
+        mPlay = menuItem("Play", () -> play(false));
+        mMenuItems.addView(mPlay);
+        mMenuItems.addView(menuItem("Settings", this::showGtaSettings));
+        mMenuItems.addView(menuItem("Game files", this::showFilesPanel));
+        mMenuItems.addView(menuItem("Touch", this::showTouchSettings));
+        mMenuItems.addView(menuItem("Drivers", this::showDriverPanel));
+        mMenuItems.addView(menuItem("Achievements", this::showAchievements));
+        mMenuItems.addView(menuItem("Logs", this::showLogs));
+        mMenuItems.addView(menuItem("Exit", this::finishAndRemoveTask));
+        HorizontalScrollView menu = new HorizontalScrollView(this);
+        menu.setHorizontalScrollBarEnabled(false);
+        menu.addView(mMenuItems);
+        strip.addView(menu, matchWrap(dp(2)));
+
+        View line = new View(this);
+        line.setBackgroundColor(0xff3a3a3a);
+        strip.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
+
+        LinearLayout footer = new LinearLayout(this);
+        footer.setGravity(Gravity.CENTER_VERTICAL);
+        footer.setPadding(0, dp(4), 0, 0);
+        TextView version = ModernUi.text(this, versionLine(), 11, ModernUi.MUTED);
+        footer.addView(version, new LinearLayout.LayoutParams(0, -2, 1));
+        footer.addView(ModernUi.text(this, "Ⓐ Select    Ⓑ Back", 11, Color.WHITE),
+                new LinearLayout.LayoutParams(-2, -2));
+        strip.addView(footer, matchWrap(0));
+        content.addView(strip, new LinearLayout.LayoutParams(-1, -2));
+
+        buildSecondaryPanels();
+        return root;
     }
+
+    /** Ítem de la barra: blanco; naranja al tocarlo, al tenerlo seleccionado o con el foco del mando. */
+    private Button menuItem(String label, Runnable action) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(18);
+        b.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        b.setTextColor(new android.content.res.ColorStateList(
+                new int[][]{{-android.R.attr.state_enabled}, {android.R.attr.state_pressed},
+                        {android.R.attr.state_selected}, {android.R.attr.state_focused}, {}},
+                new int[]{0xff6b6b6b, GTA_ORANGE, GTA_ORANGE, GTA_ORANGE, Color.WHITE}));
+        b.setBackgroundColor(Color.TRANSPARENT);
+        b.setStateListAnimator(null);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setPadding(dp(12), dp(8), dp(12), dp(8));
+        b.setFocusable(true);
+        b.setOnClickListener(v -> {
+            if (mMenuItems != null)
+                for (int i = 0; i < mMenuItems.getChildCount(); i++) mMenuItems.getChildAt(i).setSelected(false);
+            v.setSelected(true);
+            action.run();
+        });
+        return b;
+    }
+
+    private TextView settingsHeader(String title) {
+        TextView t = ModernUi.text(this, title, 12, GTA_ORANGE);
+        t.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        t.setPadding(0, dp(12), 0, dp(4));
+        return t;
+    }
+
+    /** Settings: especificaciones del teléfono y configuración actual. */
+    private void showGtaSettings() {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(22), dp(4), dp(22), dp(8));
+
+        ActivityManager.MemoryInfo mem = new ActivityManager.MemoryInfo();
+        ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+        if (am != null) am.getMemoryInfo(mem);
+        String soc = Build.VERSION.SDK_INT >= 31 ? (Build.SOC_MANUFACTURER + " " + Build.SOC_MODEL) : Build.HARDWARE;
+        String specs = Build.MANUFACTURER + " " + Build.MODEL
+                + "\nAndroid " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")"
+                + "\nSoC: " + soc
+                + "\nGPU: " + GpuInfo.renderer()
+                + "\nCPU: " + Runtime.getRuntime().availableProcessors() + " cores"
+                + String.format(Locale.ROOT, "\nRAM: %.1f GB", mem.totalMem / 1073741824.0);
+        body.addView(settingsHeader("YOUR PHONE"));
+        body.addView(ModernUi.text(this, specs, 13, Color.WHITE));
+        body.addView(settingsHeader("CURRENT CONFIGURATION"));
+        body.addView(ModernUi.text(this, launchSummary(), 13, Color.WHITE));
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(body);
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Settings")
+                .setView(scroll)
+                .setPositiveButton("Graphics & more", (d, w) -> showSettings())
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
     private void addFooterLink(LinearLayout links,String label,String url){
         TextView link=ModernUi.text(this,label,12,ModernUi.ACCENT);link.setPadding(dp(10),dp(4),dp(3),0);link.setMinHeight(dp(24));link.setGravity(Gravity.CENTER);link.setSingleLine(true);
         link.setContentDescription(label+", "+url);
