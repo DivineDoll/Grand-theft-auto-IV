@@ -488,8 +488,55 @@ public class LauncherActivity extends Activity {
         } else {
             sb.append("Needs Android 11+\n");
         }
+        sb.append(recentLogs());
         sb.append("\n=== Logcat ===\n").append(readLogcat());
         return sb.toString();
+    }
+
+    /** Logs propios del juego modificados en los últimos 30 minutos (la cola de cada uno). */
+    private String recentLogs() {
+        StringBuilder sb = new StringBuilder("\n=== Game log files (last 30 min) ===\n");
+        java.util.List<File> found = new java.util.ArrayList<>();
+        collectLogs(mDataRoot, 0, System.currentTimeMillis() - 30 * 60 * 1000L, found);
+        found.sort((a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        if (found.isEmpty()) sb.append("none found\n");
+        for (int i = 0; i < Math.min(5, found.size()); i++) {
+            File f = found.get(i);
+            sb.append("\n--- ").append(f.getPath().replace(mDataRoot.getPath(), ""))
+                    .append(" (").append(f.length() / 1024).append(" KB) ---\n");
+            sb.append(tailOf(f, 250));
+        }
+        return sb.toString();
+    }
+
+    private void collectLogs(File dir, int depth, long since, java.util.List<File> out) {
+        File[] files = dir.listFiles();
+        if (files == null || depth > 5) return;
+        for (File f : files) {
+            String n = f.getName().toLowerCase(Locale.ROOT);
+            if (f.isDirectory()) {
+                if (n.equals("install") || n.equals("game") || n.contains("cache")) continue;
+                collectLogs(f, depth + 1, since, out);
+            } else if ((n.endsWith(".log") || n.endsWith(".txt") || n.contains("log") || n.contains("crash"))
+                    && f.lastModified() >= since && !n.equals("gta4_crash_log.txt")) {
+                out.add(f);
+            }
+        }
+    }
+
+    private static String tailOf(File f, int lines) {
+        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(f, "r")) {
+            long len = raf.length(), start = Math.max(0, len - 64 * 1024);
+            raf.seek(start);
+            byte[] b = new byte[(int) (len - start)];
+            raf.readFully(b);
+            String[] all = new String(b, StandardCharsets.UTF_8).split("\n");
+            StringBuilder sb = new StringBuilder();
+            for (int i = Math.max(0, all.length - lines); i < all.length; i++) sb.append(all[i]).append('\n');
+            return sb.toString();
+        } catch (Exception e) {
+            return "unreadable: " + e + "\n";
+        }
     }
 
     private String readLogcat() {
