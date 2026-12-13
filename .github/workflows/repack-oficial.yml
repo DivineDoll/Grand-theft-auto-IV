@@ -1,0 +1,63 @@
+name: GTA 4 oficial (reempaquetado)
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_tag:
+        description: "Release de XHYN-PH/XHYN-IV-recomp que se reempaqueta"
+        default: "0.9.24-xhyn-base-english-test2"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BASE_REPO: XHYN-PH/XHYN-IV-recomp
+      BASE_TAG: ${{ inputs.base_tag || '0.9.24-xhyn-base-english-test2' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Descargar el APK oficial
+        run: |
+          mkdir -p base
+          gh release download "$BASE_TAG" --repo "$BASE_REPO" --pattern '*.apk' --dir base
+          ls -la base
+
+      - name: Reempaquetar (arte, íconos táctiles, nombre e ID)
+        run: |
+          python3 -m venv .venv
+          . .venv/bin/activate
+          pip install --quiet pillow
+          python3 gta4_repack/repack.py "$(ls base/*.apk | head -1)" unsigned.apk
+
+      - name: Firma fija (keystore en el repo privado)
+        run: |
+          KS=os/android/keystore/debug.keystore
+          if [ ! -f "$KS" ]; then
+            mkdir -p "$(dirname "$KS")"
+            keytool -genkeypair -keystore "$KS" -storepass android -alias androiddebugkey \
+              -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git add -f "$KS" && git commit -m "Keystore fijo" && git push
+          fi
+
+      - name: Alinear y firmar
+        run: |
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          echo "build-tools: $BT"
+          "$BT/zipalign" -f -P 16 4 unsigned.apk aligned.apk || "$BT/zipalign" -f 4 unsigned.apk aligned.apk
+          "$BT/apksigner" sign --ks os/android/keystore/debug.keystore --ks-pass pass:android \
+            --key-pass pass:android --ks-key-alias androiddebugkey --out "GTA 4.apk" aligned.apk
+          "$BT/apksigner" verify --print-certs "GTA 4.apk" | head -3
+          "$BT/aapt2" dump badging "GTA 4.apk" | grep -E "^package|application-label:" || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GTA 4 oficial
+          path: GTA 4.apk

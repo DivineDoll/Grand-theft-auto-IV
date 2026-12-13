@@ -56,6 +56,16 @@ final class Installer {
     static native String nativeInspect(String path);
     static native String nativeInstallState(String gameRoot);
     static native String nativePrepareAchievements(String gameRoot, String userRoot);
+    /** Las librerías v442 ya no traen esta función: se ignora en lugar de cortar la instalación. */
+    static String safeNativePrepareAchievements(String gameRoot, String userRoot) {
+        try {
+            return nativePrepareAchievements(gameRoot, userRoot);
+        } catch (UnsatisfiedLinkError e) {
+            android.util.Log.w("Installer", "nativePrepareAchievements no existe en estas librerías");
+            return "";
+        }
+    }
+
     static native String nativeInstall(String game, String update, String tlad, String tbogt,
                                        String installRoot);
     static native long[] nativeProgress();
@@ -121,7 +131,7 @@ final class Installer {
                 error = nativeInstall(nz(game), nz(update), nz(tlad), nz(tbogt),
                         root.getAbsolutePath());
                 if (error == null || error.isEmpty()) {
-                    String metadata = nativePrepareAchievements(new File(root, "game").getAbsolutePath(),
+                    String metadata = safeNativePrepareAchievements(new File(root, "game").getAbsolutePath(),
                             new File(dataRoot, "LibertyRecomp/saves").getAbsolutePath());
                     if (metadata != null && !metadata.isEmpty()) Log.w(TAG, metadata);
                 }
@@ -144,7 +154,7 @@ final class Installer {
         if (!load(context)) return "Achievement preparation is unavailable: " + loadError();
         if (sRunning) return "Wait for installation to finish.";
         try {
-            return nativePrepareAchievements(new File(installRoot(dataRoot), "game").getAbsolutePath(),
+            return safeNativePrepareAchievements(new File(installRoot(dataRoot), "game").getAbsolutePath(),
                     new File(dataRoot, "LibertyRecomp/saves").getAbsolutePath());
         } catch (Throwable error) {
             return "Achievement preparation stopped: " + error.getMessage();

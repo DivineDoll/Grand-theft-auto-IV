@@ -115,6 +115,7 @@ public class LauncherActivity extends Activity {
         }
         File external = getExternalFilesDir(null);
         mDataRoot = external != null ? external : getFilesDir();
+        ensureMaliArgs();
         LauncherCrashCapture.install(mDataRoot);
         if(!gameRunning()){
             migrateTouchPreferences();migratePerformanceGraphics();try{MobileConfig.ensureDefaults(MobileConfig.file(mDataRoot));}catch(IOException e){Log.w(TAG,"Default settings deferred",e);}
@@ -362,6 +363,25 @@ public class LauncherActivity extends Activity {
                 .setPositiveButton("Graphics & more", (d, w) -> showSettings())
                 .setNegativeButton("Close", null)
                 .show();
+    }
+
+    /** v442 en GPUs ARM (Mali): usa el perfil de argumentos del APK oficial (default_args_mali.txt). */
+    private void ensureMaliArgs() {
+        try {
+            String gpu = String.valueOf(GpuInfo.renderer());
+            if (!gpu.toLowerCase(Locale.ROOT).contains("mali")) return;
+            File args = new File(mDataRoot, "args.txt");
+            String current = args.isFile() ? new String(java.nio.file.Files.readAllBytes(args.toPath()), StandardCharsets.UTF_8) : "";
+            if (current.contains("--gpu_plugin=")) return;
+            try (InputStream in = getAssets().open("default_args_mali.txt");
+                 OutputStream out = new FileOutputStream(args)) {
+                byte[] b = new byte[8192];
+                int n;
+                while ((n = in.read(b)) > 0) out.write(b, 0, n);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Mali args not applied", t);
+        }
     }
 
     private void addFooterLink(LinearLayout links,String label,String url){
